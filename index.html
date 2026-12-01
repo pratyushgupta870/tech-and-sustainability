@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WasteIQ | Smart Bin Console (GreenPulse)</title>
+<style>
+:root{--ink:#162321;--paper:#f4f6f3;--card:#fff;--line:#d6ddd8;--mute:#5d6b66;--ok:#2f7d6b;--watch:#cf9a1f;--full:#d2602c;--over:#b3261e;--deep:#0f4c45}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:var(--deep);color:#fff;padding:18px max(16px,calc((100% - 1180px)/2))}
+header h1{margin:0;font-size:26px;letter-spacing:.2px}header p{margin:2px 0 0;opacity:.85;font-size:13px}
+main{max-width:1180px;margin:0 auto;padding:14px 16px 40px}
+.note{background:#fff6df;border:1px solid #ecd49b;border-radius:8px;padding:9px 12px;font-size:13px;margin-bottom:12px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.bar label{font-size:13px;color:var(--mute);display:flex;gap:6px;align-items:center}
+button,select{font:inherit;border-radius:7px;border:1px solid #b9c5bf;background:#fff;padding:6px 11px;cursor:pointer;color:var(--ink)}
+button.p{background:var(--deep);color:#fff;border-color:var(--deep)}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #7ab8ac;outline-offset:1px}
+.clock{margin-left:auto;font-weight:600}
+.sum{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.sum b{display:block;font-size:26px;line-height:1.1}.sum span{font-size:12px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
+.bins{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px;align-content:start}
+.bin{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;grid-template-columns:34px 1fr;gap:10px}
+.bin.alert{border-color:var(--full)}.bin.ov{border-color:var(--over);box-shadow:0 0 0 2px #b3261e22}
+.gauge{width:34px;height:112px;border:2px solid #9aa8a2;border-radius:4px 4px 8px 8px;display:flex;align-items:flex-end;overflow:hidden;background:#eef2ef}
+.gauge i{display:block;width:100%;transition:height .4s}
+.bin h3{margin:0;font-size:14px}.bin small{color:var(--mute);display:block;font-size:12px}
+.pct{font-size:22px;font-weight:700}.st{font-size:12px;font-weight:600}
+.bin .row{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.bin button{padding:3px 8px;font-size:12px}
+.tag{display:inline-block;background:#e3f0ec;color:var(--deep);border-radius:10px;padding:0 7px;font-size:11px;font-weight:600}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.panel h2{margin:0 0 8px;font-size:16px}svg{width:100%;height:auto;display:block;background:#eef3f0;border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:600}
+.log{max-height:150px;overflow:auto;font-size:13px;margin:0;padding-left:18px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.cmp div{background:#f1f6f3;border-radius:8px;padding:8px}.cmp b{font-size:20px}
+@media(max-width:860px){.grid{grid-template-columns:1fr}.sum{grid-template-columns:repeat(2,1fr)}}
+@media(prefers-reduced-motion:reduce){.gauge i{transition:none}}
+</style>
+</head>
+<body>
+<header><h1>WasteIQ smart-bin console</h1><p>Team GreenPulse · IoT-based smart waste management · campus demo</p></header>
+<main>
+<div class="note"><b>Academic prototype:</b> every bin below is a <b>simulated</b> sensor node (virtual ultrasonic distance readings with noise). No real hardware, GPS, backend or municipal system is connected. Coordinates are illustrative, not surveyed.</div>
+<div class="bar">
+<button class="p" id="run">Pause</button>
+<label>Speed <select id="spd"><option value="15">1× (15 min/s)</option><option value="60">4× (1 h/s)</option><option value="180">12× (3 h/s)</option></select></label>
+<label>Pickup threshold <input id="thr" type="range" min="50" max="95" step="5" value="80"> <b id="thrv">80%</b></label>
+<button id="reset">Reset simulation</button>
+<span class="clock" id="clock"></span>
+</div>
+<div class="sum">
+<div><b id="s1">0</b><span>Bins monitored</span></div>
+<div><b id="s2">0</b><span>Need pickup now</span></div>
+<div><b id="s3">0</b><span>Overflow risk (95%+)</span></div>
+<div><b id="s4">0</b><span>Low sensor battery (&lt;20%)</span></div>
+</div>
+<div class="grid">
+<section><div class="bins" id="bins" aria-live="polite"></div></section>
+<section>
+<div class="panel"><h2>Campus map and suggested route</h2><svg id="map" viewBox="0 0 440 310" role="img" aria-label="Schematic map of bins and suggested collection route"></svg>
+<div class="cmp"><div><small>Smart route (only bins at or above threshold)</small><br><b id="kmS">0.00 km</b><br><span id="nS"></span></div>
+<div><small>Fixed-order round (all bins every time)</small><br><b id="kmF">0.00 km</b><br><span id="nF"></span></div></div>
+<div id="routeTxt" style="font-size:13px"></div>
+<div class="row" style="margin-top:8px;display:flex;gap:8px"><button class="p" id="assign">Assign route to crew</button><button id="done">Complete assigned route</button></div>
+<small style="color:var(--mute);display:block;margin-top:6px">Straight-line (haversine) distance, not road distance. Route is a suggestion for human review.</small></div>
+<div class="panel"><h2>Pickup priority</h2><table><thead><tr><th>Bin</th><th>Fill</th><th>Full in</th><th>Score</th></tr></thead><tbody id="pri"></tbody></table>
+<small style="color:var(--mute)">Score = fill % + 20 (full within 1 h) or +10 (within 3 h) + 10 for wet waste.</small></div>
+<div class="panel"><h2>Event log</h2><ol class="log" id="log" reversed></ol><small style="color:var(--mute)" id="tot"></small></div>
+</section>
+</div>
+</main>
+<script>
+"use strict";
+// <core>
+const CAP = 100; // bin depth in cm seen by the sensor
+const DEPOT = {name:"Collection depot", lat:28.4474, lon:77.5836};
+const SEED = [ // id, name, type, lat, lon, fill-rate %/h, start fill %
+ ["B01","Main Gate","General",28.4478,77.5812,6,72],["B02","Admin Block","General",28.4491,77.5829,5,35],
+ ["B03","Library","Recyclable",28.4502,77.5836,4,58],["B04","Academic Block","Recyclable",28.4510,77.5849,7,64],
+ ["B05","Cafeteria","Wet",28.4497,77.5856,12,83],["B06","Hostel A","Wet",28.4521,77.5862,10,91],
+ ["B07","Sports Complex","General",28.4528,77.5841,3,22],["B08","Parking Lot","General",28.4483,77.5847,5,47]];
+const rnd = (a,b) => a + Math.random()*(b-a);
+const distToFill = d => Math.max(0, Math.min(100, (CAP-d)/CAP*100));
+const fillToDist = f => CAP*(1-f/100);
+function readSensor(b){ // simulate one ultrasonic reading, smooth over last 3
+  b.dist = Math.max(2, Math.min(CAP, fillToDist(b.actual)+rnd(-1.5,1.5)));
+  b.hist.push(distToFill(b.dist)); if(b.hist.length>3) b.hist.shift();
+  b.fill = b.hist.reduce((s,x)=>s+x,0)/b.hist.length;
+}
+const statusOf = f => f>=95?"Overflow risk":f>=80?"Full":f>=60?"Watch":"Normal";
+const colorOf = f => f>=95?"#b3261e":f>=80?"#d2602c":f>=60?"#cf9a1f":"#2f7d6b";
+const etaHours = b => b.fill>=100?0:(100-b.fill)/b.rate;
+const priority = b => Math.round(b.fill + (etaHours(b)<1?20:etaHours(b)<3?10:0) + (b.type==="Wet"?10:0));
+function hav(a,b){const R=6371,r=x=>x*Math.PI/180,dLa=r(b.lat-a.lat),dLo=r(b.lon-a.lon);
+ const h=Math.sin(dLa/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
+function planRoute(sel){ // nearest-neighbour from depot, return to depot
+  const left=sel.slice(), path=[]; let cur=DEPOT, km=0;
+  while(left.length){let bi=0,bd=Infinity;left.forEach((b,i)=>{const d=hav(cur,b);if(d<bd){bd=d;bi=i;}});
+   const n=left.splice(bi,1)[0];path.push(n);km+=bd;cur=n;}
+  if(path.length) km+=hav(cur,DEPOT); return {path,km};}
+function fixedRound(all){let cur=DEPOT,km=0;all.forEach(b=>{km+=hav(cur,b);cur=b;});return km+hav(cur,DEPOT);}
+function makeBins(){return SEED.map(([id,name,type,lat,lon,rate,f])=>{const b={id,name,type,lat,lon,rate,actual:f,hist:[],batt:rnd(55,100),task:false,al:false,ov:false};
+ for(let i=0;i<3;i++)readSensor(b);return b;});}
+// </core>
+const $ = id => document.getElementById(id);
+let bins, clock, thr=80, running=true, speed=15, timer, log, done, kmDone;
+function init(){bins=makeBins();clock=480;log=[];done=0;kmDone=0;addLog("Simulation started. 8 virtual sensor nodes online.");render();}
+function stamp(){const d=Math.floor(clock/1440)+1,m=clock%1440;return `Day ${d} ${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;}
+function addLog(t){log.push(`${stamp()} – ${t}`);if(log.length>40)log.shift();}
+function tick(){clock+=speed;bins.forEach(b=>{b.actual=Math.min(100,b.actual+b.rate*(speed/60)*rnd(.7,1.3));b.batt=Math.max(0,b.batt-.03*speed/15);readSensor(b);
+ const al=b.fill>=thr; if(al&&!b.al)addLog(`${b.name} reached ${b.fill.toFixed(0)}% – pickup needed`); b.al=al;
+ const ov=b.fill>=95; if(ov&&!b.ov)addLog(`${b.name} overflow risk (${b.fill.toFixed(0)}%)`); b.ov=ov;});render();}
+function collect(b){b.actual=rnd(2,6);b.hist=[];for(let i=0;i<3;i++)readSensor(b);b.task=false;b.al=false;b.ov=false;done++;addLog(`${b.name} emptied by crew`);}
+function render(){
+ const need=bins.filter(b=>b.fill>=thr), r=planRoute(need);
+ $("clock").textContent=stamp();$("s1").textContent=bins.length;$("s2").textContent=need.length;
+ $("s3").textContent=bins.filter(b=>b.fill>=95).length;$("s4").textContent=bins.filter(b=>b.batt<20).length;
+ $("bins").innerHTML=bins.map(b=>`<div class="bin ${b.fill>=95?"ov":b.fill>=thr?"alert":""}"><div class="gauge" title="Fill level"><i style="height:${b.fill}%;background:${colorOf(b.fill)}"></i></div>
+ <div><h3>${b.name}</h3><small>${b.id} · ${b.type}</small><div class="pct">${b.fill.toFixed(0)}%</div><div class="st" style="color:${colorOf(b.fill)}">${statusOf(b.fill)}</div>
+ <small>Sensor: ${b.dist.toFixed(1)} cm · Battery ${b.batt.toFixed(0)}%</small>${b.task?'<span class="tag">Assigned</span>':""}
+ <div class="row"><button data-act="add" data-id="${b.id}">+25% surge</button><button data-act="col" data-id="${b.id}">Empty</button></div></div></div>`).join("");
+ $("pri").innerHTML=bins.slice().sort((a,b)=>priority(b)-priority(a)).map(b=>`<tr><td>${b.name}</td><td>${b.fill.toFixed(0)}%</td><td>${etaHours(b)<1?Math.round(etaHours(b)*60)+" min":etaHours(b).toFixed(1)+" h"}</td><td><b>${priority(b)}</b></td></tr>`).join("");
+ const fk=fixedRound(bins);$("kmS").textContent=r.km.toFixed(2)+" km";$("kmF").textContent=fk.toFixed(2)+" km";
+ $("nS").textContent=`${r.path.length} of ${bins.length} bins visited`;$("nF").textContent=`${bins.length} of ${bins.length} bins visited`;
+ $("routeTxt").textContent=r.path.length?"Order: Depot → "+r.path.map(b=>b.name).join(" → ")+" → Depot":`No bin has reached ${thr}% – no trip needed right now.`;
+ $("assign").disabled=!r.path.length;$("done").disabled=!bins.some(b=>b.task);
+ drawMap(r.path);$("log").innerHTML=log.map(t=>`<li>${t}</li>`).join("");
+ $("tot").textContent=`Collections completed: ${done} · Route distance driven: ${kmDone.toFixed(2)} km (simulated)`;}
+function drawMap(path){
+ const pts=[DEPOT,...bins],la=pts.map(p=>p.lat),lo=pts.map(p=>p.lon),W=440,H=310,P=34;
+ const x=p=>P+(p.lon-Math.min(...lo))/(Math.max(...lo)-Math.min(...lo))*(W-2*P),y=p=>H-P-(p.lat-Math.min(...la))/(Math.max(...la)-Math.min(...la))*(H-2*P);
+ const seq=path.length?[DEPOT,...path,DEPOT]:[];let s="";
+ if(seq.length)s+=`<polyline points="${seq.map(p=>x(p)+","+y(p)).join(" ")}" fill="none" stroke="#0f4c45" stroke-width="2.5" stroke-dasharray="7 5"/>`;
+ s+=`<rect x="${x(DEPOT)-7}" y="${y(DEPOT)-7}" width="14" height="14" fill="#162321"/><text x="${x(DEPOT)+11}" y="${y(DEPOT)+4}" font-size="11">Depot</text>`;
+ bins.forEach(b=>{s+=`<circle cx="${x(b)}" cy="${y(b)}" r="9" fill="${colorOf(b.fill)}" stroke="#fff" stroke-width="2"/><text x="${x(b)}" y="${y(b)+3.5}" font-size="9" fill="#fff" text-anchor="middle" font-weight="700">${b.id.slice(1)}</text><text x="${x(b)+12}" y="${y(b)+4}" font-size="10">${b.name}</text>`;});
+ $("map").innerHTML=s;}
+document.addEventListener("click",e=>{const t=e.target.closest("button[data-act]");if(!t)return;const b=bins.find(x=>x.id===t.dataset.id);
+ if(t.dataset.act==="add"){b.actual=Math.min(100,b.actual+25);for(let i=0;i<3;i++)readSensor(b);addLog(`${b.name}: simulated waste surge`);}else collect(b);render();});
+$("run").onclick=()=>{running=!running;$("run").textContent=running?"Pause":"Resume";};
+$("spd").onchange=e=>{speed=+e.target.value;};
+$("thr").oninput=e=>{thr=+e.target.value;$("thrv").textContent=thr+"%";bins.forEach(b=>b.al=b.fill>=thr);render();};
+$("reset").onclick=()=>init();
+$("assign").onclick=()=>{const r=planRoute(bins.filter(b=>b.fill>=thr));r.path.forEach(b=>b.task=true);addLog(`Route assigned: ${r.path.length} bins, ${r.km.toFixed(2)} km`);render();};
+$("done").onclick=()=>{const t=bins.filter(b=>b.task),r=planRoute(t);kmDone+=r.km;t.forEach(collect);addLog(`Route completed (${r.km.toFixed(2)} km)`);render();};
+init();timer=setInterval(()=>{if(running)tick();},1000);
+</script>
+</body>
+</html>
